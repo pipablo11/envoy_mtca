@@ -2578,6 +2578,11 @@ envoy.tls.certificate_selectors.on_demand_secret:
   status: alpha
   type_urls:
   - envoy.extensions.transport_sockets.tls.cert_selectors.on_demand_secret.v3.Config
+envoy.tls.certificate_selectors.mtc:
+  categories:
+  - envoy.tls.certificate_selectors
+  security_posture: unknown
+  status: alpha
 envoy.tls.upstream_certificate_mappers.filter_state_override:
   categories:
   - envoy.tls.upstream_certificate_mappers
