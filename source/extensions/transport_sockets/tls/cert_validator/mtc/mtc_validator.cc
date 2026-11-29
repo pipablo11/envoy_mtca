@@ -10,11 +10,13 @@ namespace Extensions {
 namespace TransportSockets {
 namespace Tls {
 
-MTCValidator::MTCValidator(SslStats& /*stats*/,
-                           Server::Configuration::CommonFactoryContext& /*context*/)
+MTCValidator::MTCValidator(SslStats& stats, Server::Configuration::CommonFactoryContext& context)
     : CertValidator(), Logger::Loggable<Logger::Id::secret>() {
 
   ENVOY_LOG(debug, "MTCValidator constructor called");
+
+  UNREFERENCED_PARAMETER(stats);
+  UNREFERENCED_PARAMETER(context);
 };
 
 absl::Status MTCValidator::addClientValidationContext(SSL_CTX* context, bool require_client_cert) {
