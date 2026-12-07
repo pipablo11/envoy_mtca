@@ -1,4 +1,6 @@
 #pragma once
+#include <vector>
+
 #include "source/common/common/logger.h"
 #include "source/common/tls/cert_validator/cert_validator.h"
 
@@ -8,8 +10,12 @@ namespace TransportSockets {
 namespace Tls {
 
 class MTCValidator : public CertValidator, Logger::Loggable<Logger::Id::secret> {
+private:
+  std::vector<uint8_t> trust_anchors_;
+
 public:
-  MTCValidator(SslStats& stats, Server::Configuration::CommonFactoryContext& context);
+  MTCValidator(SslStats& stats, Server::Configuration::CommonFactoryContext& context,
+               std::vector<uint8_t> trust_anchors);
   ~MTCValidator() override = default;
 
   absl::Status addClientValidationContext(SSL_CTX* context, bool require_client_cert) override;

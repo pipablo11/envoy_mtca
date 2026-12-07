@@ -18,5 +18,8 @@ envoy_cc_extension(
         "//source/common/tls/cert_validator:cert_validator_lib",
         "//source/common/common:macros",
         "//envoy/registry:registry",
+        "//source/common/common:hex_lib",
+        "//source/common/protobuf:utility_lib",
+        "//source/common/tls:connection_info_impl_base_lib",
     ],
 )
