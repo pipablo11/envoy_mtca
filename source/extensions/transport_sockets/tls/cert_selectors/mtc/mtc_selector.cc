@@ -15,6 +15,60 @@ namespace Mtc {
 MTCCertificateSelector::MTCCertificateSelector(Ssl::TlsCertificateSelectorContext& selector_ctx)
     : tls_context_(selector_ctx.getTlsContexts()) {
 
+  // The loop goes backwards for now, it is necessary to read landmark before standalone cert
+  // In the future the logic to order will be added
+  for (size_t i = tls_context_.size(); i > 0; i--) {
+    ENVOY_LOG(debug, "Parsing TLS context {} with cert_chain_file_path: {}", i - 1,
+              tls_context_[i - 1].cert_chain_file_path_);
+
+    X509* cert = SSL_CTX_get0_certificate(tls_context_[i - 1].ssl_ctx_.get());
+    uint8_t* cert_der = nullptr;
+    int cert_der_len = i2d_X509(cert, &cert_der);
+
+    CRYPTO_BUFFER* cert_buffer = CRYPTO_BUFFER_new(cert_der, cert_der_len, nullptr);
+
+    SSL_CREDENTIAL* credential = SSL_CREDENTIAL_new_x509();
+    SSL_CREDENTIAL_set1_cert_chain(credential, &cert_buffer, 1);
+
+    EVP_PKEY* private_key = SSL_CTX_get0_privatekey(tls_context_[i - 1].ssl_ctx_.get());
+    SSL_CREDENTIAL_set1_private_key(credential, private_key);
+
+    BIO* bio = BIO_new_file(tls_context_[i - 1].cert_chain_file_path_.c_str(), "r");
+
+    // Read properties
+    uint8_t* cert_properties = nullptr;
+    long cert_properties_len = 0;
+    int ret = PEM_bytes_read_bio(&cert_properties, &cert_properties_len, nullptr,
+                                 "CERTIFICATE PROPERTIES", bio, nullptr, nullptr);
+
+    if (ret != 1) {
+      ENVOY_LOG(error, "Failed to read certificate properties from file: {}",
+                tls_context_[i - 1].cert_chain_file_path_);
+    } else {
+      ENVOY_LOG(debug, "certificate properties read ret = {}", ret);
+    }
+    CRYPTO_BUFFER* cert_properties_buffer =
+        CRYPTO_BUFFER_new(cert_properties, cert_properties_len, nullptr);
+    ret = SSL_CREDENTIAL_set1_certificate_properties(credential, cert_properties_buffer);
+    if (ret < 1) {
+      ENVOY_LOG(error, "Failed to set certificate properties for credential ret={}", ret);
+    }
+
+    SSL_CREDENTIAL_set_must_match_issuer(credential, true);
+
+    if (SSL_CREDENTIAL_is_complete(credential)) {
+      ret = SSL_CTX_add1_credential(tls_context_[0].ssl_ctx_.get(), credential);
+      ENVOY_LOG(debug, "SSL credential {}", ret == 1 ? "Added" : "Failed to add");
+    }
+
+    bssl::UniquePtr<CRYPTO_BUFFER> pool_ptr(cert_buffer);
+    bssl::UniquePtr<CRYPTO_BUFFER> cert_properties_buffer_ptr(cert_properties_buffer);
+    bssl::UniquePtr<SSL_CREDENTIAL> credential_ptr(credential);
+    bssl::UniquePtr<BIO> bio_ptr(bio);
+    OPENSSL_free(cert_der);
+    OPENSSL_free(cert_properties);
+  }
+  /*
   // Get the hashed leaf certiificate and private key from the first TLS context
   ENVOY_LOG(debug, "-- MTCCertificateSelector -- Obtaining leaf certificate and private key from "
                    "the first TLS context");
@@ -72,6 +126,8 @@ MTCCertificateSelector::MTCCertificateSelector(Ssl::TlsCertificateSelectorContex
   bssl::UniquePtr<CRYPTO_BUFFER> cert_properties_buffer_ptr(cert_properties_buffer);
   ENVOY_LOG(debug, "Free bio_ptr");
   bssl::UniquePtr<BIO> bio_ptr(bio);
+  */
+  // selector_ctx.getTlsContexts();
   ENVOY_LOG(debug, "MTCCertificateSelector constructor called");
 }
 
@@ -80,6 +136,15 @@ MTCCertificateSelector::selectTlsContext(const SSL_CLIENT_HELLO& ssl_client_hell
                                          Ssl::CertificateSelectionCallbackPtr cb) {
   UNREFERENCED_PARAMETER(ssl_client_hello);
   UNREFERENCED_PARAMETER(cb);
+
+  size_t length;
+  const uint8_t* data = nullptr;
+
+  int ret = SSL_early_callback_ctx_extension_get(&ssl_client_hello, TLSEXT_TYPE_trust_anchors,
+                                                 &data, &length);
+  ENVOY_LOG(debug, "TRUST_ANCHORS extension {}", ret == 1 ? "found" : "not found");
+  ENVOY_LOG(debug, "MTCSelector selectTlsContext called, trust_anchors length: {}", length);
+
   // SSL_early_callback_ctx_extension_get(&ssl_client_hello, TLSEXT_TYPE_trust_anchors, nullptr,
   // nullptr);
   return Ssl::SelectionResult{Ssl::SelectionResult::SelectionStatus::Success, &tls_context_[0],

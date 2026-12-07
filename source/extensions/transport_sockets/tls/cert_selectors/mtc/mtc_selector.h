@@ -11,9 +11,6 @@ namespace Tls {
 namespace CertificateSelectors {
 namespace Mtc {
 
-/**
- * An asynchronous certificate selector is created for each TLS socket on each worker.
- */
 class MTCCertificateSelector : protected Logger::Loggable<Logger::Id::connection>,
                                public Ssl::TlsCertificateSelector {
 public:
